@@ -32,6 +32,13 @@ interface PostLido {
   lidoEm: string;
   usuarioID: number;
 }
+interface ComunicadoComercial {
+  id: number;
+  titulo: string;
+  texto: string;
+  grupoId: number;
+  criadoEm: string;
+}
 
 //================ INTERFACE DO DB LOCAL ======================//
 interface PgamobileDB extends DBSchema {
@@ -432,6 +439,11 @@ const NavbarDashHeader = () => {
   const [showSessao, setShowSessao] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [atualizando, setatualizando] = useState(false);
+  const [showComunicadoComercial, setShowComunicadoComercial] = useState(false);
+  const [comunicadosComerciais, setComunicadosComerciais] = useState<
+    ComunicadoComercial[]
+  >([]);
+  const [ackComercial, setAckComercial] = useState(false);
   const [tempoAcesso, settempoAcesso] = useState(true);
   const [inactiveTime, setInactiveTime] = useState(0);
   const [temporizado, settemporizado] = useState(0);
@@ -729,33 +741,117 @@ const NavbarDashHeader = () => {
       });
   }
 
-  const { appOnline } = useAppOnlineStatus();
+  const { online, apiOk, appOnline } = useAppOnlineStatus();
   const isOnline = appOnline;
+  const isApiDown = online && !apiOk;
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {}, []);
 
   useEffect(() => {
-    //VerificarAtualizacao();
-    const intervalId = setInterval(VerificarAtualizacao, 5000);
+    if (location.pathname === '/espaco-colaborador') {
+      CarregarPostLidos().then(() => VerificarComunicadoComercial());
+      return;
+    }
 
-    return () => clearInterval(intervalId);
-  }, [isMobile]);
+    localStorage.setItem('atualizando', 'false');
+    setatualizando(false);
 
-  async function VerificarAtualizacao() {
+    VerificarAtualizacao();
+  }, [location.pathname, isMobile]);
+
+  useEffect(() => {
+    if (!isMobile) {
+      setIsOffline(!isOnline);
+    }
+  }, [isOnline, isMobile]);
+
+  async function VerificarComunicadoComercial() {
     await api
       .get(`/api/ComunicadoComercial?pagina=1&totalpagina=999`)
       .then((response) => {
-        console.log('verificar atualização', response.data.data);
-        localStorage.setItem('atualizando', 'false');
-        setatualizando(false);
+        console.log('verificar comunicado comercial', response.data.data);
+        const lista = (response?.data?.data ?? []) as ComunicadoComercial[];
+        const comunicados = Array.isArray(lista) ? lista : [];
+        const comunicadosParaUsuario = comunicados.filter(
+          (c) => c?.grupoId == 0 || c?.grupoId == usuario.grupoId
+        );
+        const idsLidosLocal = getLidosLocal();
+        const comunicadosNaoLidos = comunicadosParaUsuario.filter(
+          (c) =>
+            !postLidos.some((p) => p.comunicadoId === c.id) &&
+            !idsLidosLocal.includes(c.id)
+        );
+        const temAtualizacaoSistema = comunicadosParaUsuario.some(
+          (c) => c?.id == 1 || c?.titulo === 'Atualizar Sistema'
+        );
+        const deveAtualizar = temAtualizacaoSistema && usuario.username != 'admin';
+
+        localStorage.setItem('atualizando', deveAtualizar ? 'true' : 'false');
+        setatualizando(deveAtualizar);
+
+        if (
+          !deveAtualizar &&
+          comunicadosNaoLidos.length > 0 &&
+          usuario.username != 'admin'
+        ) {
+          setComunicadosComerciais(comunicadosNaoLidos);
+          setShowComunicadoComercial(true);
+        } else {
+          setComunicadosComerciais([]);
+          setShowComunicadoComercial(false);
+        }
       })
       .catch((error) => {
         console.log('verificar atualização', error);
         localStorage.setItem('atualizando', 'false');
         setatualizando(false);
+        setComunicadosComerciais([]);
+        setShowComunicadoComercial(false);
       });
   }
+
+  async function VerificarAtualizacao() {
+    await api
+      .get(`/api/Comunicado`)
+      .then((response) => {
+        console.log('verificar atualização sistema', response.data);
+        const comunicados = response?.data ?? [];
+
+        if (comunicados.length > 0) {
+          localStorage.setItem('offline', 'true');
+          setIsOffline(true);
+        } else {
+          localStorage.setItem('offline', 'false');
+          if (isOnline) {
+            setIsOffline(false);
+          }
+        }
+      })
+      .catch((error) => {
+        console.log('erro ao verificar atualização sistema', error);
+        localStorage.setItem('offline', 'false');
+        if (isOnline) {
+          setIsOffline(false);
+        }
+      });
+  }
+
+  const handleConfirmarComunicadoComercial = async () => {
+    try {
+      const postsLidos: PostLido[] = comunicadosComerciais.map((c) => ({
+        comunicadoId: c.id,
+        titulo: c.titulo,
+        lidoEm: new Date().toISOString(),
+        usuarioID: usuario.id,
+      }));
+      await api.post('/api/ComunicadoLido', postsLidos);
+      addLidosLocal(comunicadosComerciais.map((c) => c.id));
+      setShowComunicadoComercial(false);
+      setAckComercial(false);
+      await CarregarPostLidos();
+    } catch {}
+  };
 
   
 
@@ -1015,8 +1111,17 @@ const NavbarDashHeader = () => {
   }
 
   useEffect(() => {
+    // Verifica ao iniciar e a cada 30 segundos
     atualizarMensagensNaoLidas();
-  });
+    NaoLidas();
+
+    const interval = setInterval(() => {
+      atualizarMensagensNaoLidas();
+      NaoLidas();
+    }, 30000);
+
+    return () => clearInterval(interval);
+  }, []);
 
   function iniciarContador() {
     settemporizado(1);
@@ -1046,15 +1151,17 @@ const NavbarDashHeader = () => {
     }
   }
 
-  useEffect(() => {
-    NaoLidas();
-  }, []);
+  // Removendo efeito redundante
+  // useEffect(() => {
+  //   NaoLidas();
+  // }, []);
 
-  useEffect(() => {
-    setTimeout(function () {
-      GetUsuarioIdLog();
-    }, 5000);
-  });
+  // Removendo efeito sem dependência que roda a cada render
+  // useEffect(() => {
+  //   setTimeout(function () {
+  //     GetUsuarioIdLog();
+  //   }, 5000);
+  // });
 
   useEffect(() => {
     GetUsuarioIdLog();
@@ -1129,6 +1236,60 @@ const NavbarDashHeader = () => {
   const mes = String(data.getMonth() + 1).padStart(2, '0');
   const ano = data.getFullYear();
   const dataAtual = dia + '/' + mes + '/' + ano;
+
+  function handleCloseComunicadoComercial() {
+    setShowComunicadoComercial(false);
+    setAckComercial(false);
+  }
+
+  async function CarregarPostLidos() {
+    await api
+      .get(`/api/Usuario/${usuario.id}`)
+      .then((response) => {
+        const dadosUsuario = response.data || {};
+        const arrays = Object.values(dadosUsuario).filter((v: any) =>
+          Array.isArray(v)
+        ) as any[];
+        const itens = arrays.flat();
+        const lidos: PostLido[] = itens
+          .filter(
+            (x: any) =>
+              x &&
+              typeof x.comunicadoId === 'number' &&
+              typeof x.usuarioID === 'number'
+          )
+          .map((x: any) => ({
+            comunicadoId: x.comunicadoId,
+            titulo: String(x.titulo ?? ''),
+            lidoEm: String(x.lidoEm ?? ''),
+            usuarioID: x.usuarioID,
+          }));
+        setPostLidos(lidos);
+        postLidos = lidos;
+      })
+      .catch(() => {});
+  }
+
+  function getLidosLocal(): number[] {
+    try {
+      const raw = localStorage.getItem('@Portal/comunicadoComercialLidos') || '{}';
+      const mapa = JSON.parse(raw);
+      const ids: number[] = Array.isArray(mapa?.[usuario.id]) ? mapa[usuario.id] : [];
+      return ids;
+    } catch {
+      return [];
+    }
+  }
+  function addLidosLocal(ids: number[]) {
+    try {
+      const raw = localStorage.getItem('@Portal/comunicadoComercialLidos') || '{}';
+      const mapa = JSON.parse(raw);
+      const atuais: number[] = Array.isArray(mapa?.[usuario.id]) ? mapa[usuario.id] : [];
+      const merged = Array.from(new Set([...atuais, ...ids]));
+      const novoMapa = { ...mapa, [usuario.id]: merged };
+      localStorage.setItem('@Portal/comunicadoComercialLidos', JSON.stringify(novoMapa));
+    } catch {}
+  }
 
   function AtivaDrop() {
     if (!dropActive) {
@@ -1248,33 +1409,32 @@ const NavbarDashHeader = () => {
                 <h1 className="h1Promotor">
                   Você está off-line. Verifique sua conexão.
                 </h1>
+                {!apiOk ? (
+                  <h1 style={{ color: 'red', marginTop: 15 }}>
+                    Erro de comunicação com a Api. Verificar com suporte!
+                  </h1>
+                ) : (
+                  <></>
+                )}
               </div>
             ) : (
               <></>
             )}
-            {isOnline ? (
-              <>
+            {(() => {
+              const text =
+                isApiDown && isMobile ? 'api offiline' : isOnline ? 'Online' : 'Offline';
+              const cls = isOnline && !(isApiDown && isMobile) ? 'divOline' : 'divOffline';
+              return (
                 <div
-                  className="divOline"
+                  className={cls}
                   onClick={() => {
                     window.location.reload();
                   }}
                 >
-                  <h1>Online</h1>
+                  <h1>{text}</h1>
                 </div>
-              </>
-            ) : (
-              <>
-                <div
-                  className="divOffline"
-                  onClick={() => {
-                    window.location.reload();
-                  }}
-                >
-                  <h1>Offline</h1>
-                </div>
-              </>
-            )}
+              );
+            })()}
             {isMobile ? (
               <>
                 <h1 className="versao2"> Versão: {versaoFront}</h1>
@@ -1423,6 +1583,43 @@ const NavbarDashHeader = () => {
               >
                 Atualizar
               </button>
+            </div>
+          </div>
+        </Modal.Body>
+      </Modal>
+      <Modal
+        className="modalUpd"
+        show={showComunicadoComercial}
+        onHide={handleCloseComunicadoComercial}
+        backdrop="static"
+      >
+        <Modal.Body>
+          <div className="modalUpdt">
+            <h1 style={{ marginTop: 5, fontWeight: 'bold' }}>
+              Comunicado comercial
+            </h1>
+            {comunicadosComerciais.map((c) => (
+              <div key={c.id} style={{ marginTop: 10 }}>
+                <h1 style={{ marginTop: 5 }}>{c.titulo}</h1>
+                <h1 style={{ marginTop: 5 }}>{c.texto}</h1>
+              </div>
+            ))}
+            <div style={{ marginTop: 15 }} className="d-flex">
+              <label style={{ display: 'flex', alignItems: 'center' }}>
+                <input
+                  type="checkbox"
+                  checked={ackComercial}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    setAckComercial(v);
+                    if (v) {
+                      handleConfirmarComunicadoComercial();
+                    }
+                  }}
+                  style={{ marginRight: 8 }}
+                />
+                Ok entendi!
+              </label>
             </div>
           </div>
         </Modal.Body>

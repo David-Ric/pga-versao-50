@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { iDadosUsuario } from '../@types';
 import { LoginSankhyaDashAdmin, LoginSankhyaDashRepresentante } from '../functions/FuncoesDash';
 import { MetaXRealizado } from '../functions/FuncoesRelatorio';
@@ -71,61 +71,71 @@ export const PortalProvider = ({ children }: { children: React.ReactNode }) => {
 
   const [online, setOnline] = useState(window.navigator.onLine);
   const [apiOk, setApiOk] = useState(window.navigator.onLine);
+  const [lastSuccessTs, setLastSuccessTs] = useState<number>(Date.now());
+  const apiCheckInFlightRef = useRef(false);
   const appOnline = online && apiOk;
-
-  const pingApi = async () => {
-    if (!window.navigator.onLine) {
-      setApiOk(false);
-      return;
-    }
-    try {
-      const res = await api.get('/api/Log', {
-        params: { ts: Date.now() },
-        validateStatus: () => true,
-      });
-      const ok = typeof res?.status === 'number' && res.status > 0;
-      setApiOk(!!ok);
-    } catch {
-      setApiOk(false);
-    }
-  };
 
   useEffect(() => {
     const updateStatus = () => {
       setOnline(window.navigator.onLine);
-      if (window.navigator.onLine) {
-        pingApi();
-      }
     };
     updateStatus();
     window.addEventListener('online', updateStatus);
     window.addEventListener('offline', updateStatus);
-    const handleFocus = () => {
-      updateStatus();
-      pingApi();
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        updateStatus();
-        pingApi();
+    const handleApiStatus = (e: any) => {
+      const ok = !!(e?.detail?.ok);
+      setApiOk(ok);
+      if (ok) {
+        setLastSuccessTs(Date.now());
       }
     };
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibility);
-    const tick = () => {
-      updateStatus();
-      pingApi();
-    };
-    const intervalId = setInterval(tick, 3000);
-    pingApi();
+    window.addEventListener('api-status', handleApiStatus as any);
     return () => {
       window.removeEventListener('online', updateStatus);
       window.removeEventListener('offline', updateStatus);
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      clearInterval(intervalId);
+      window.removeEventListener('api-status', handleApiStatus as any);
     };
   }, []);
+
+  useEffect(() => {
+    if (!online || apiOk) {
+      apiCheckInFlightRef.current = false;
+      return;
+    }
+
+    const tick = async () => {
+      if (!window.navigator.onLine) return;
+      if (document.visibilityState !== 'visible') return;
+      if (apiCheckInFlightRef.current) return;
+      apiCheckInFlightRef.current = true;
+      try {
+        const usuario: any = JSON.parse(
+          localStorage.getItem('@Portal/usuario') || '{}'
+        );
+        const id = usuario?.id;
+        if (id) {
+          const res = await api.get(`/api/Usuario/${id}`, {
+            params: { ts: Date.now() },
+            validateStatus: () => true,
+          });
+          const ok = typeof res?.status === 'number' && res.status > 0;
+          if (ok) {
+            setApiOk(true);
+            setLastSuccessTs(Date.now());
+          }
+        }
+      } catch {
+      } finally {
+        apiCheckInFlightRef.current = false;
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 5000);
+    return () => {
+      clearInterval(id);
+    };
+  }, [online, apiOk, lastSuccessTs]);
 
   
 

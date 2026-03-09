@@ -34,7 +34,6 @@ import Tab from 'react-bootstrap/Tab';
 import Tabs from 'react-bootstrap/Tabs';
 import { RiDeleteBin5Line } from 'react-icons/ri';
 import Nopost from '../../assets/nenhumpost.png';
-import { IoMdAdd } from 'react-icons/io';
 
 interface Comunicado {
   titulo: string;
@@ -48,6 +47,13 @@ interface ComunicadoComImagem {
   imagemURL: string;
   texto: string;
   titulo: string;
+}
+
+interface IComunicadoAgrupadoComercial {
+  titulo: string;
+  texto: string;
+  criadoEm: string;
+  registros: IComunicadocomercial[];
 }
 
 export default function ComunicacaoComercial() {
@@ -68,8 +74,18 @@ export default function ComunicacaoComercial() {
   let [texto, settexto] = useState('');
   const [tabNav, setTabNav] = useState('NovoPost');
   const [showComunicado, setShowComunicado] = useState(false);
+  const [comunicadoVisualizar, setComunicadoVisualizar] =
+    useState<IComunicadoAgrupadoComercial | null>(null);
+  const [showModalGrupos, setShowModalGrupos] = useState(false);
+  const [selectedGrupoIdsEdicao, setSelectedGrupoIdsEdicao] = useState<
+    number[]
+  >([]);
   const handleCloseMensage = () => setShowMensage(false);
-  const handleCloseComunicado = () => setShowComunicado(false);
+  const handleCloseComunicado = () => {
+    setShowComunicado(false);
+    setComunicadoVisualizar(null);
+    setSelectedGrupoIdsEdicao([]);
+  };
 
   function handleCloseMensage2() {
     setShowMensage2(false);
@@ -84,7 +100,7 @@ export default function ComunicacaoComercial() {
   const [pagina, setPagina] = useState(1);
   const [paginagr, setPaginagr] = useState(1);
   const [qtdePagina, setQtdePagina] = useState(10);
-  const [qtdePaginagr, setQtdePaginagr] = useState(5);
+  const [qtdePaginagr, setQtdePaginagr] = useState(10);
   let [totalPaginas, setTotalPaginas] = useState(0);
   let [totalPaginasGr, setTotalPaginasGr] = useState(0);
   let [comunicadoId, setcomunicadoId] = useState('');
@@ -114,6 +130,7 @@ export default function ComunicacaoComercial() {
   const [grupos, setgrupos] = useState<iGrupoUsuario[]>([]);
   const [permissoes, setpermissoes] = useState<IPermissoesRH[]>([]);
   const [grupo, setGrupo] = useState<iGrupoUsuario[]>([]);
+  const [selectedGrupoIds, setSelectedGrupoIds] = useState<number[]>([]);
   useEffect(() => {
     GetListaComunicado();
     Getgrupo();
@@ -275,35 +292,43 @@ export default function ComunicacaoComercial() {
       setMsgErro('É obrigatório inserir um texto.');
       return;
     }
+    if (selectedGrupoIds.length === 0) {
+      setShowMensage(true);
+      setAlertErroMensage(true);
+      setMsgErro('É obrigatório selecionar ao menos um grupo.');
+      return;
+    }
     const dataAtual = new Date();
-    await api
-      .post('/api/ComunicadoComercial', {
-        titulo: titulo,
-        texto: texto,
-        grupoId: grupoId,
-        criadoEm: dataAtual,
-      })
-      .then((response) => {
-        console.log(response.data);
-        settitulo('');
-        titulo = '';
-        settexto('');
-        texto = '';
-        setgrupoId(0);
-        grupoId = 0;
-        setLoading(false);
-        getComunicados();
-        GetListaComunicado();
-        setShowMensage(true);
-        setAlertErroMensage(true);
-        setMsgErro('Comunicado criado com sucesso.');
-      })
-      .catch((error) => {
-        setLoading(false);
-        setShowMensage(true);
-        setAlertErroMensage(true);
-        setMsgErro('Ero ao tentar criar comunicado!!!');
-      });
+    try {
+      await Promise.all(
+        selectedGrupoIds.map((gid) =>
+          api.post('/api/ComunicadoComercial', {
+            titulo: titulo,
+            texto: texto,
+            grupoId: gid,
+            criadoEm: dataAtual,
+          })
+        )
+      );
+      settitulo('');
+      titulo = '';
+      settexto('');
+      texto = '';
+      setgrupoId(0);
+      grupoId = 0;
+      setSelectedGrupoIds([]);
+      setLoading(false);
+      getComunicados();
+      GetListaComunicado();
+      setShowMensage(true);
+      setAlertErroMensage(true);
+      setMsgErro('Comunicados criados com sucesso.');
+    } catch (error) {
+      setLoading(false);
+      setShowMensage(true);
+      setAlertErroMensage(true);
+      setMsgErro('Erro ao tentar criar comunicados.');
+    }
   };
 
   async function DeletePost(id: any) {
@@ -330,6 +355,31 @@ export default function ComunicacaoComercial() {
         setLoading(false);
         console.log('ocorreu um erro');
       });
+  }
+
+  async function DeletePostAgrupado(agrupado: IComunicadoAgrupadoComercial) {
+    setLoading(true);
+    try {
+      const ids = (agrupado?.registros ?? []).map((r) => r.id);
+      if (ids.length === 0) {
+        setLoading(false);
+        return;
+      }
+      await Promise.all(
+        ids.map((id) => api.delete(`/api/ComunicadoComercial/${id}`))
+      );
+      setLoading(false);
+      getComunicados();
+      GetListaComunicado();
+      setShowMensage2(true);
+      setAlertErroMensage(true);
+      setMsgErro('Post excluido com sucesso.');
+    } catch (error) {
+      setLoading(false);
+      setShowMensage2(true);
+      setAlertErroMensage(true);
+      setMsgErro('Erro ao tentar excluir comunicado.');
+    }
   }
   const [value, setValue] = useState('');
 
@@ -381,6 +431,122 @@ export default function ComunicacaoComercial() {
       .catch((error) => {
         console.log('ocorreu um erro');
       });
+  }
+
+  function toggleGrupoSelecionado(id: number) {
+    setSelectedGrupoIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  function toggleGrupoEdicao(id: number) {
+    setSelectedGrupoIdsEdicao((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  const comunicadosAgrupadosMap: {
+    [key: string]: IComunicadoAgrupadoComercial;
+  } = {};
+
+  comunicadoLista.forEach((item) => {
+    const chave = `${item.titulo}|||${item.texto}`;
+    if (!comunicadosAgrupadosMap[chave]) {
+      comunicadosAgrupadosMap[chave] = {
+        titulo: item.titulo,
+        texto: item.texto,
+        criadoEm: item.criadoEm,
+        registros: [],
+      };
+    }
+    comunicadosAgrupadosMap[chave].registros.push(item);
+  });
+
+  const comunicadosAgrupados = Object.values(comunicadosAgrupadosMap);
+
+  function abrirModalVisualizar(agrupado: IComunicadoAgrupadoComercial) {
+    setComunicadoVisualizar(agrupado);
+    const gruposSelecionados = agrupado.registros.map((r) => r.grupoId);
+    setSelectedGrupoIdsEdicao(gruposSelecionados);
+    setShowComunicado(true);
+  }
+
+  async function handleSalvarGrupos() {
+    if (!comunicadoVisualizar) {
+      setShowModalGrupos(false);
+      return;
+    }
+
+    const registros = comunicadoVisualizar.registros;
+    const gruposOriginais = registros.map((r) => r.grupoId);
+
+    const idsPorGrupo: { [key: number]: number[] } = {};
+    registros.forEach((r) => {
+      if (!idsPorGrupo[r.grupoId]) {
+        idsPorGrupo[r.grupoId] = [];
+      }
+      idsPorGrupo[r.grupoId].push(r.id);
+    });
+
+    const paraAdicionar = selectedGrupoIdsEdicao.filter(
+      (id) => !gruposOriginais.includes(id)
+    );
+    const paraRemover = gruposOriginais.filter(
+      (id) => !selectedGrupoIdsEdicao.includes(id)
+    );
+
+    if (paraAdicionar.length === 0 && paraRemover.length === 0) {
+      setShowModalGrupos(false);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const dataAtual = new Date();
+      const requisicoes: Promise<any>[] = [];
+
+      paraAdicionar.forEach((grupoIdAdicionar) => {
+        requisicoes.push(
+          api.post('/api/ComunicadoComercial', {
+            titulo: comunicadoVisualizar.titulo,
+            texto: comunicadoVisualizar.texto,
+            grupoId: grupoIdAdicionar,
+            criadoEm: dataAtual,
+          })
+        );
+      });
+
+      paraRemover.forEach((grupoIdRemover) => {
+        const ids = idsPorGrupo[grupoIdRemover] || [];
+        ids.forEach((idRegistro) => {
+          requisicoes.push(
+            api.delete(`/api/ComunicadoComercial/${idRegistro}`)
+          );
+        });
+      });
+
+      if (requisicoes.length > 0) {
+        await Promise.all(requisicoes);
+      }
+
+      await getComunicados();
+      await GetListaComunicado();
+
+      setMsgErro('Grupos atualizados com sucesso.');
+      setAlertErroMensage(true);
+      setShowMensage(true);
+      setShowModalGrupos(false);
+      setShowComunicado(false);
+      setComunicadoVisualizar(null);
+      setSelectedGrupoIdsEdicao([]);
+    } catch (error) {
+      console.log('Ocorreu um erro ao atualizar grupos');
+      setMsgErro('Erro ao atualizar grupos do comunicado.');
+      setAlertErroMensage(true);
+      setShowMensage(true);
+    } finally {
+      setLoading(false);
+    }
   }
 
   //==========================================================//
@@ -459,22 +625,10 @@ export default function ComunicacaoComercial() {
                                     Nome
                                   </th>
                                   <th
-                                    style={{ color: 'transparent' }}
-                                    className="th2 nome-grupo"
+                                        style={{ textAlign: 'center' }}
+                                        className="th4 fixed-table"
                                   >
-                                    .......
-                                  </th>
-                                  <th
-                                    style={{ color: 'transparent' }}
-                                    className="th2 nome-grupo"
-                                  >
-                                    .......
-                                  </th>
-                                  <th
-                                    style={{ textAlign: 'center' }}
-                                    className="th4 fixed-table"
-                                  >
-                                    Ações
+                                        Selecionar
                                   </th>
                                 </tr>
                               </thead>
@@ -482,65 +636,28 @@ export default function ComunicacaoComercial() {
                                 {grupos.length > 0 ? (
                                   <>
                                     {grupos.map((comunicado, index) => (
-                                      <tr
-                                        key={index}
-                                        className={
-                                          grupoId === comunicado.id
-                                            ? 'permiDada'
-                                            : ''
-                                        }
-                                      >
+                                          <tr key={index}>
                                         <td
                                           style={{ textAlign: 'center' }}
-                                          onClick={() => {
-                                            setgrupoId(comunicado.id);
-                                            grupoId = comunicado.id;
-                                            console.log('grupo', grupoId);
-                                          }}
                                           className="IdPsot"
                                         >
                                           {comunicado.id}
                                         </td>
                                         <td
                                           style={{ textAlign: 'left' }}
-                                          onClick={() => {
-                                            setgrupoId(comunicado.id);
-                                            grupoId = comunicado.id;
-                                            console.log('grupo', grupoId);
-                                          }}
                                           className="nome-grupo textTi"
                                         >
                                           {comunicado.nome}
                                         </td>
                                         <td
-                                          style={{ color: 'transparent' }}
-                                          className="th2 nome-grupo"
-                                        >
-                                          .......
-                                        </td>
-                                        <td
                                           style={{ textAlign: 'center' }}
                                           className="fixed-table td-fixo"
                                         >
-                                          <OverlayTrigger
-                                            placement={'right'}
-                                            delay={{ show: 100, hide: 250 }}
-                                            overlay={
-                                              <Tooltip>Adicionar</Tooltip>
-                                            }
-                                          >
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setgrupoId(comunicado.id);
-                                                grupoId = comunicado.id;
-                                                console.log('grupo', grupoId);
-                                              }}
-                                              className="btn btn-table  btn-edit"
-                                            >
-                                              <IoMdAdd />
-                                            </button>
-                                          </OverlayTrigger>
+                                              <input
+                                                type="checkbox"
+                                                checked={selectedGrupoIds.includes(comunicado.id)}
+                                                onChange={() => toggleGrupoSelecionado(comunicado.id)}
+                                              />
                                         </td>
                                       </tr>
                                     ))}
@@ -558,7 +675,7 @@ export default function ComunicacaoComercial() {
                             </Table>
                             <Paginacao
                               total={totalPaginasGr}
-                              limit={1}
+                              limit={qtdePaginagr}
                               paginaAtual={paginagr}
                               setPagina={setPaginagr}
                             />
@@ -645,117 +762,139 @@ export default function ComunicacaoComercial() {
                                 </tr>
                               </thead>
                               <tbody>
-                                {comunicadoLista.length > 0 ? (
+                                {comunicadosAgrupados.length > 0 ? (
                                   <>
-                                    {comunicadoLista.map(
-                                      (comunicado, index) => (
-                                        <tr key={index}>
-                                          <td
-                                            style={{ textAlign: 'center' }}
-                                            className="IdPsot"
-                                            onClick={() => {
-                                              settitulo(comunicado.titulo);
-                                              titulo = comunicado.titulo;
-                                              settexto(comunicado.texto);
-                                              texto = comunicado.texto;
-                                              setgrupoId(comunicado.grupoId);
-                                              grupoId = comunicado.grupoId;
-                                              seteditarMens(true);
-                                              editarMens = true;
-                                            }}
-                                          >
-                                            {comunicado.id}
-                                          </td>
-                                          <td
-                                            style={{ textAlign: 'left' }}
-                                            className="nome-grupo textTi"
-                                            onClick={() => {
-                                              settitulo(comunicado.titulo);
-                                              titulo = comunicado.titulo;
-                                              settexto(comunicado.texto);
-                                              texto = comunicado.texto;
-                                              setgrupoId(comunicado.grupoId);
-                                              grupoId = comunicado.grupoId;
-                                              seteditarMens(true);
-                                              editarMens = true;
-                                            }}
-                                          >
-                                            {grupoMap[comunicado.grupoId]}
-                                          </td>
-                                          <td
-                                            style={{ textAlign: 'center' }}
-                                            className="nome-grupo textTi"
-                                            onClick={() => {
-                                              settitulo(comunicado.titulo);
-                                              titulo = comunicado.titulo;
-                                              settexto(comunicado.texto);
-                                              texto = comunicado.texto;
-                                              setgrupoId(comunicado.grupoId);
-                                              grupoId = comunicado.grupoId;
-                                              seteditarMens(true);
-                                              editarMens = true;
-                                            }}
-                                          >
-                                            {formatDate(comunicado.criadoEm)}
-                                          </td>
-                                          <td
-                                            style={{ textAlign: 'left' }}
-                                            className="th2 nome-grupo"
-                                          >
-                                            {comunicado.titulo}
-                                          </td>
+                                    {comunicadosAgrupados.map(
+                                      (agrupado, index) => {
+                                        const registroPrincipal =
+                                          agrupado.registros[0];
+                                        const nomesGruposUnicos =
+                                          Array.from(
+                                            new Set(
+                                              agrupado.registros.map(
+                                                (r) =>
+                                                  grupoMap[r.grupoId] ||
+                                                  r.grupoId
+                                              )
+                                            )
+                                          ).join(', ');
 
-                                          <td
-                                            style={{ textAlign: 'center' }}
-                                            className="fixed-table td-fixo"
-                                          >
-                                            <OverlayTrigger
-                                              placement={'left'}
-                                              delay={{ show: 100, hide: 250 }}
-                                              overlay={
-                                                <Tooltip>Adicionar</Tooltip>
-                                              }
-                                            >
-                                              <button
-                                                type="button"
-                                                style={{ marginRight: 15 }}
-                                                onClick={() => {
-                                                  settitulo(comunicado.titulo);
-                                                  titulo = comunicado.titulo;
-                                                  settexto(comunicado.texto);
-                                                  texto = comunicado.texto;
-                                                  setgrupoId(
-                                                    comunicado.grupoId
-                                                  );
-                                                  grupoId = comunicado.grupoId;
-                                                }}
-                                                className="btn btn-table  btn-edit"
-                                              >
-                                                <IoMdAdd />
-                                              </button>
-                                            </OverlayTrigger>
-                                            <OverlayTrigger
-                                              placement={'right'}
-                                              delay={{
-                                                show: 100,
-                                                hide: 250,
+                                        return (
+                                          <tr key={index}>
+                                            <td
+                                              style={{ textAlign: 'center' }}
+                                              className="IdPsot"
+                                              onClick={() => {
+                                                settitulo(agrupado.titulo);
+                                                titulo = agrupado.titulo;
+                                                settexto(agrupado.texto);
+                                                texto = agrupado.texto;
+                                                setgrupoId(
+                                                  registroPrincipal.grupoId
+                                                );
+                                                grupoId =
+                                                  registroPrincipal.grupoId;
+                                                seteditarMens(true);
+                                                editarMens = true;
                                               }}
-                                              overlay={
-                                                <Tooltip>Excluir</Tooltip>
-                                              }
                                             >
-                                              <button
-                                                onClick={() => {
-                                                  DeletePost(comunicado.id);
+                                              {registroPrincipal.id}
+                                            </td>
+                                            <td
+                                              style={{ textAlign: 'left' }}
+                                              className="nome-grupo textTi"
+                                              onClick={() => {
+                                                settitulo(agrupado.titulo);
+                                                titulo = agrupado.titulo;
+                                                settexto(agrupado.texto);
+                                                texto = agrupado.texto;
+                                                setgrupoId(
+                                                  registroPrincipal.grupoId
+                                                );
+                                                grupoId =
+                                                  registroPrincipal.grupoId;
+                                                seteditarMens(true);
+                                                editarMens = true;
+                                              }}
+                                            >
+                                              {nomesGruposUnicos}
+                                            </td>
+                                            <td
+                                              style={{ textAlign: 'center' }}
+                                              className="nome-grupo textTi"
+                                              onClick={() => {
+                                                settitulo(agrupado.titulo);
+                                                titulo = agrupado.titulo;
+                                                settexto(agrupado.texto);
+                                                texto = agrupado.texto;
+                                                setgrupoId(
+                                                  registroPrincipal.grupoId
+                                                );
+                                                grupoId =
+                                                  registroPrincipal.grupoId;
+                                                seteditarMens(true);
+                                                editarMens = true;
+                                              }}
+                                            >
+                                              {formatDate(agrupado.criadoEm)}
+                                            </td>
+                                            <td
+                                              style={{ textAlign: 'left' }}
+                                              className="th2 nome-grupo"
+                                            >
+                                              {agrupado.titulo}
+                                            </td>
+
+                                            <td
+                                              style={{ textAlign: 'center' }}
+                                              className="fixed-table td-fixo"
+                                            >
+                                              <OverlayTrigger
+                                                placement={'left'}
+                                                delay={{
+                                                  show: 100,
+                                                  hide: 250,
                                                 }}
-                                                className="btn btn-table btn-delete"
+                                                overlay={
+                                                  <Tooltip>Visualizar</Tooltip>
+                                                }
                                               >
-                                                <RiDeleteBin5Line />
-                                              </button>
-                                            </OverlayTrigger>
-                                          </td>
-                                        </tr>
-                                      )
+                                                <button
+                                                  type="button"
+                                                  style={{ marginRight: 15 }}
+                                                  onClick={() =>
+                                                    abrirModalVisualizar(
+                                                      agrupado
+                                                    )
+                                                  }
+                                                  className="btn btn-table  btn-edit"
+                                                >
+                                                  Visualizar
+                                                </button>
+                                              </OverlayTrigger>
+                                              <OverlayTrigger
+                                                placement={'right'}
+                                                delay={{
+                                                  show: 100,
+                                                  hide: 250,
+                                                }}
+                                                overlay={
+                                                  <Tooltip>Excluir</Tooltip>
+                                                }
+                                              >
+                                                <button
+                                                  onClick={() => {
+                                                    DeletePostAgrupado(agrupado);
+                                                  }}
+                                                  className="btn btn-table btn-delete"
+                                                >
+                                                  <RiDeleteBin5Line />
+                                                </button>
+                                              </OverlayTrigger>
+                                            </td>
+                                          </tr>
+                                        );
+                                      }
                                     )}
                                   </>
                                 ) : (
@@ -771,7 +910,7 @@ export default function ComunicacaoComercial() {
                             </Table>
                             <Paginacao
                               total={totalPaginas}
-                              limit={1}
+                              limit={qtdePagina}
                               paginaAtual={pagina}
                               setPagina={setPagina}
                             />
@@ -834,28 +973,170 @@ export default function ComunicacaoComercial() {
               </Modal.Body>
             </Modal>
 
-            {/* ==================== Modal Modelo Comunicado ================================= */}
+            {/* ==================== Modal Visualizar Comunicado ================================= */}
             <Modal
               className="modal-confirm"
               show={showComunicado}
               onHide={handleCloseComunicado}
             >
               <Modal.Header closeButton>
-                <h1>Status da solicitação</h1>
+                <h1>Visualizar comunicado</h1>
               </Modal.Header>
               <Modal.Body>
-                {alertErroMensage && (
-                  <div className="mt-3 mb-0">
-                    <Alert msg={msgErro} setAlertErro={setAlertErroMensage} />
-                  </div>
+                {comunicadoVisualizar && (
+                  <>
+                    <h2 style={{ marginBottom: 15 }}>
+                      {comunicadoVisualizar.titulo}
+                    </h2>
+                    <textarea
+                      className="form-control inputparceirotext"
+                      style={{
+                        minHeight: 120,
+                        textAlign: 'justify',
+                        marginBottom: 15,
+                      }}
+                      value={comunicadoVisualizar.texto}
+                      readOnly
+                    />
+                    <div
+                      className="d-flex justify-content-between align-items-center"
+                      style={{ flexWrap: 'wrap', gap: 8 }}
+                    >
+                      <div>
+                        {Array.from(
+                          new Set(
+                            comunicadoVisualizar.registros.map(
+                              (r) => grupoMap[r.grupoId]
+                            )
+                          )
+                        )
+                          .filter(Boolean)
+                          .map((nomeGrupo, idx) => (
+                            <span key={idx} className="tag-grupo">
+                              {nomeGrupo}
+                            </span>
+                          ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => setShowModalGrupos(true)}
+                      >
+                        Adicionar novo grupo
+                      </button>
+                    </div>
+                  </>
                 )}
-                <button
-                  style={{ width: 130 }}
-                  className="btn btn-primary"
-                  onClick={handleCloseMensage}
+              </Modal.Body>
+            </Modal>
+
+            {/* ==================== Modal Grupos do Comunicado ================================= */}
+            <Modal
+              className="modal-confirm"
+              show={showModalGrupos}
+              onHide={() => setShowModalGrupos(false)}
+            >
+              <Modal.Header closeButton>
+                <h1>Grupos do comunicado</h1>
+                <div style={{ fontSize: '14px', color: '#666', marginTop: '5px' }}>
+                  {selectedGrupoIdsEdicao.length} grupo(s) selecionado(s) em todas as páginas
+                </div>
+              </Modal.Header>
+              <Modal.Body>
+                <div style={{ fontSize: '13px', color: '#28a745', marginBottom: '10px', padding: '8px', backgroundColor: '#f8fff9', borderRadius: '4px' }}>
+                  <strong>💡 Dica:</strong> As seleções são mantidas ao navegar entre páginas. Use a paginação para selecionar grupos em diferentes páginas.
+                </div>
+                <div className="table-responsive table-scroll tabela-responsiva tabelaPost">
+                  <div className=" table-wrap">
+                    <Table
+                      responsive
+                      className="table-global table  main-table"
+                    >
+                      <thead>
+                        <tr className="tituloTab">
+                          <th
+                            style={{ textAlign: 'center' }}
+                            className="IdPsot"
+                          >
+                            Id
+                          </th>
+                          <th
+                            style={{ textAlign: 'left' }}
+                            className="th2 nome-grupo textTi"
+                          >
+                            Grupo
+                          </th>
+                          <th
+                            style={{ textAlign: 'center' }}
+                            className="th4 fixed-table"
+                          >
+                            Selecionar
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {grupos.length > 0 ? (
+                          <>
+                            {grupos.map((grupoLinha, index) => (
+                              <tr key={index}>
+                                <td
+                                  style={{ textAlign: 'center' }}
+                                  className="IdPsot"
+                                >
+                                  {grupoLinha.id}
+                                </td>
+                                <td
+                                  style={{ textAlign: 'left' }}
+                                  className="nome-grupo textTi"
+                                >
+                                  {grupoLinha.nome}
+                                </td>
+                                <td
+                                  style={{ textAlign: 'center' }}
+                                  className="fixed-table td-fixo"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedGrupoIdsEdicao.includes(
+                                      grupoLinha.id
+                                    )}
+                                    onChange={() =>
+                                      toggleGrupoEdicao(grupoLinha.id)
+                                    }
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </>
+                        ) : (
+                          <tr>
+                            <td colSpan={3} style={{ textAlign: 'center' }}>
+                              Nenhum grupo encontrado.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </Table>
+                    <Paginacao
+                      total={totalPaginasGr}
+                      limit={1}
+                      paginaAtual={paginagr}
+                      setPagina={setPaginagr}
+                    />
+                  </div>
+                </div>
+                <div
+                  className="d-flex justify-content-end"
+                  style={{ marginTop: 15 }}
                 >
-                  Ok
-                </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleSalvarGrupos}
+                  >
+                    Salvar
+                  </button>
+                </div>
               </Modal.Body>
             </Modal>
           </div>

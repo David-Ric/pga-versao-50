@@ -544,7 +544,6 @@ export default function FooterMobile() {
   const usuario: iDadosUsuario = JSON.parse(
     localStorage.getItem('@Portal/usuario') || '{}'
   );
-  const [atualizando, setatualizando] = useState(false);
 
   const { appOnline } = useAppOnlineStatus();
   const isOnline = appOnline;
@@ -585,35 +584,6 @@ export default function FooterMobile() {
       //   alert('Você está offline!');
     }
   }, [isOnline]);
-
-  useEffect(() => {
-    if (!isOnline) return;
-    VerificarAtualizacao();
-    const intervalId = setInterval(VerificarAtualizacao, 5000);
-    return () => clearInterval(intervalId);
-  }, [isOnline]);
-
-  async function VerificarAtualizacao() {
-    await api
-      .get(`/api/ComunicadoComercial?pagina=1&totalpagina=999`)
-      .then((response) => {
-        //  console.log("verificar atualização", response.data.data);
-        if (response.data.data.length > 0 && usuario.username != 'admin') {
-          setatualizando(true);
-          //  localStorage.setItem('atualizando','true')
-        } else {
-          setatualizando(false);
-          // localStorage.setItem('atualizando','false')
-        }
-      })
-      .catch((error) => {
-        console.log('erro de conexao');
-        if (error.message === 'Network Error') {
-          console.log('verificar atualização entrou no erro');
-          setatualizando(true);
-        }
-      });
-  }
 
   useEffect(() => {
     console.log('onde estou', location.pathname);

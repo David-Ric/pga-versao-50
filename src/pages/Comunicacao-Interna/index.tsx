@@ -70,8 +70,8 @@ export default function ComunicacaoInterna() {
   );
   const [pagina, setPagina] = useState(1);
   const [paginagr, setPaginagr] = useState(1);
-  const [qtdePagina, setQtdePagina] = useState(5);
-  const [qtdePaginagr, setQtdePaginagr] = useState(5);
+  const [qtdePagina, setQtdePagina] = useState(10);
+  const [qtdePaginagr, setQtdePaginagr] = useState(10);
   let [totalPaginas, setTotalPaginas] = useState(0);
   let [totalPaginasGr, setTotalPaginasGr] = useState(0);
   let [comunicadoId, setcomunicadoId] = useState('');
@@ -594,7 +594,7 @@ export default function ComunicacaoInterna() {
                                 </Table>
                                 <Paginacao
                                   total={totalPaginas}
-                                  limit={1}
+                                  limit={qtdePagina}
                                   paginaAtual={pagina}
                                   setPagina={setPagina}
                                 />
@@ -747,7 +747,7 @@ export default function ComunicacaoInterna() {
                                 </Table>
                                 <Paginacao
                                   total={totalPaginasGr}
-                                  limit={1}
+                                  limit={qtdePaginagr}
                                   paginaAtual={paginagr}
                                   setPagina={setPaginagr}
                                 />

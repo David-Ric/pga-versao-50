@@ -308,14 +308,26 @@ export default function AreaColaborador() {
     };
   }, [isOnline]);
 
+  // useEffect(() => {
+  //   Login();
+  //   LoginSank();
+  //   const interval = setInterval(LoginSank, 20000);
+  //   return () => {
+  //     clearInterval(interval);
+  //   };
+  // }, []);
+
   useEffect(() => {
+    if (!isOnline) {
+      return;
+    }
     Login();
     LoginSank();
     const interval = setInterval(LoginSank, 20000);
     return () => {
       clearInterval(interval);
     };
-  }, []);
+  }, [isOnline]);
 
   useEffect(() => {
     VerificarPedidosPendentes();
@@ -425,13 +437,7 @@ export default function AreaColaborador() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paginaPendEnvio]);
-  useEffect(() => {
-    LoginSank();
-    const interval = setInterval(LoginSank, 20000);
-    return () => {
-      clearInterval(interval);
-    };
-  }, [isOnline]);
+  // efeito unificado de LoginSankhya controlado por isOnline acima
 
   async function Finalizar() {
     console.log('entrou');

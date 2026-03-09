@@ -96,8 +96,9 @@ export default function Configuracoes() {
   }
   async function PararAtualizarSistema() {
     await api
-      .delete('/api/ComunicadoComercial/1')
+      .delete('/api/Comunicado/1')
       .then((response) => {
+        setatualizarSistem(false);
         VerificarAtualizacao();
       })
       .catch((error) => {
@@ -107,14 +108,13 @@ export default function Configuracoes() {
 
   async function AtualizarSistema() {
     await api
-      .post('/api/ComunicadoComercial', {
+      .post('/api/Comunicado', {
         id: 1,
         titulo: 'Atualizar Sistema',
         texto: 'Atualizando',
-        grupoId: 0,
-        criadoEm: '2023-08-25T12:43:09.617Z',
       })
       .then((response) => {
+        setatualizarSistem(true);
         VerificarAtualizacao();
       })
       .catch((error) => {
@@ -124,10 +124,15 @@ export default function Configuracoes() {
 
   async function VerificarAtualizacao() {
     await api
-      .get(`/api/ComunicadoComercial?pagina=1&totalpagina=999`)
+      .get(`/api/Comunicado?pagina=1&totalpagina=999`)
       .then((response) => {
-        console.log('verificar atualização', response.data.data);
-        if (response.data.data.length > 0) {
+        const lista = Array.isArray(response?.data?.data)
+          ? response.data.data
+          : Array.isArray(response?.data)
+          ? response.data
+          : [];
+        console.log('verificar atualização', lista);
+        if (lista.length > 0) {
           setatualizarSistem(true);
         } else {
           setatualizarSistem(false);

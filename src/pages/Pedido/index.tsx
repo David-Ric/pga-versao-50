@@ -14768,7 +14768,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                         <>
                                           <th className="th2 nome-grupo paddingPedido">
                                             <h1 style={{ marginLeft: 4 }}>
-                                              LISTA DE PRODUTOS ESCOLHIDOSs
+                                              LISTA DE PRODUTOS ESCOLHIDOS
                                             </h1>
                                           </th>
                                         </>
